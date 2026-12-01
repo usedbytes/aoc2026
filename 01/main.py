@@ -13,3 +13,5 @@ for k, v in counts.items():
 pairs.sort(reverse=True)
 
 print(pairs[0][1] * pairs[1][1] * pairs[2][1])
+
+print(pairs[-1][1] * pairs[-2][1] * pairs[-3][1])
