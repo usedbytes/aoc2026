@@ -1,3 +1,6 @@
 Cargo.lock
 cookies.txt
-target/
+target
+
+*/sample*
+*/input.txt
