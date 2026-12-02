@@ -11,7 +11,7 @@ curl -b "session=${AOC_SESSION}" -o ${ZERO_DAY}/input.txt https://adventofcode.c
 
 tail -n 3 ${ZERO_DAY}/input.txt
 
-if [ ! -f ${ZERO_DAY}/solve.py ]
+if ! ls -d -- "$ZERO_DAY"/main.* >/dev/null 2>&1;
 then
 	case "$TEMPLATE" in
 		"go")
