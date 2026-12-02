@@ -11,6 +11,12 @@ wp_value = {
         "v": 5,
 }
 
+def distance(wp1, wp2):
+    distance = wp2 - wp1
+    if distance <= 0:
+        distance += 6
+    return distance
+
 counts = defaultdict(int)
 
 with open(sys.argv[1]) as f:
@@ -21,10 +27,7 @@ with open(sys.argv[1]) as f:
     for c in program:
         counts[c] += 1
         wp2 = wp_value[c]
-        distance = wp2 - wp1
-        if distance <= 0:
-            distance += 6
-        ans1 += distance
+        ans1 += distance(wp1, wp2)
         wp1 = wp2
     print(ans1)
 
@@ -55,10 +58,6 @@ while True:
     if not found:
         assert all([v == 0 for v in counts.values()])
         break
-
-    distance = wp2 - wp1
-    if distance <= 0:
-        distance += 6
-    ans2 += distance
+    ans2 += distance(wp1, wp2)
     wp1 = wp2
 print(ans2)
