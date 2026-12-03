@@ -9,24 +9,34 @@ def find_trees(line):
             result.append(i)
     return result
 
-bottoms = None
-ans1 = 0
+all_trees = set()
 with open(sys.argv[1]) as f:
-    for i, line in enumerate(map(str.strip, f)):
-        if bottoms is None:
-            bottoms = [[] for j in range(len(line))]
-
+    for y, line in enumerate(map(str.strip, f)):
         trees = find_trees(line)
+        all_trees.update(
+            (x, y) for x in trees
+        )
 
-        # "pair" is a possible top, queue up a check for bottom
-        for pair in combinations(trees, 2):
-            space = pair[1] - pair[0]
-            bottom_row = i + space
-            if bottom_row < len(bottoms):
-                bottoms[bottom_row].append(pair)
+seen = set()
+ans1 = 0
+ans2 = 0
 
-        # check any bottoms
-        for pair in bottoms[i]:
-            if pair[0] in trees and pair[1] in trees:
+# Brute force combinations? It's ~1,000,000 pairs
+for c1, c2 in combinations(all_trees, 2):
+    dx = c2[0] - c1[0]
+    dy = c2[1] - c1[1]
+
+    c3 = (c1[0] - dy, c1[1] + dx)
+    c4 = (c2[0] - dy, c2[1] + dx)
+
+    corners = tuple(sorted((c1, c2, c3, c4)))
+
+    if c3 in all_trees and c4 in all_trees:
+        if corners not in seen:
+            seen.add(corners)
+            if dx == 0 or dy == 0:
                 ans1 += 1
+            ans2 += 1
+
 print(ans1)
+print(ans2)
