@@ -1,27 +1,35 @@
 import sys
 
+from collections import deque
 from functools import partial
-from itertools import permutations
 
-def op_append(a, s):
-    return str(int(s) * 10 + int(a))
+def op_append(a, v):
+    newv = v * 10 + a
+    if newv >= 10000:
+        return v
+    return newv
 
-def op_mul(a, s):
-    return str(int(s) * int(a))
+def op_mul(a, v):
+    newv = v * a
+    if newv >= 10000:
+        return v
+    return newv
 
-def op_div(a, s):
-    return str(int(s) // int(a))
+def op_div(a, v):
+    return v // a
 
-def op_oct(s):
-    return oct(int(s))[2:]
+def op_oct(v):
+    newv = int(oct(v)[2:])
+    if newv >= 10000:
+        return v
+    return newv
 
-def op_bksp(s):
-    if len(s) == 1:
-        return "0"
-    return s[:-1]
+def op_bksp(v):
+    return v // 10
 
-def op_replace(a, b, s):
-    return s.replace(a, b)
+def op_replace(a, b, v):
+    s = str(v)
+    return int(s.replace(a, b))
 
 with open(sys.argv[1]) as f:
     for line in map(str.strip, f):
@@ -29,16 +37,15 @@ with open(sys.argv[1]) as f:
 
         buttons = []
         for btn in button_strs:
-            print(btn)
             if len(btn) == 1:
                 # digit
-                buttons.append(partial(op_append, btn))
+                buttons.append(partial(op_append, int(btn)))
             elif btn[0] == "*":
                 # mul
-                buttons.append(partial(op_mul, btn[1]))
+                buttons.append(partial(op_mul, int(btn[1])))
             elif btn[0] == "/":
                 # div
-                buttons.append(partial(op_div, btn[1]))
+                buttons.append(partial(op_div, int(btn[1])))
             elif btn == "oct":
                 # oct
                 buttons.append(op_oct)
@@ -49,22 +56,24 @@ with open(sys.argv[1]) as f:
                 # replace
                 buttons.append(partial(op_replace, btn[0], btn[3]))
 
+# Store value, and number of presses to get it
+q = deque()
+q.append((0, 0))
 
-def do_sequences(buttons, sequence, target_length):
-    results = set()
-    if len(sequence) == target_length:
-        v = "0"
-        for s in sequence:
-            v = s(v)
-            results.add(int(v))
-    else:
-        for b in buttons:
-            results.update(do_sequences(buttons, sequence + [b], target_length))
+# part1 stores values reachable in 3 presses or less
+part1 = set([0])
+# part2 stores all values
+part2 = set([0])
 
-    return results
+while len(q) > 0:
+    v, presses = q.popleft()
+    for button in buttons:
+        newv = button(v)
+        if newv not in part2:
+            if presses < 3:
+                part1.add(newv)
+            part2.add(newv)
+            q.append((newv, presses + 1))
 
-ans1 = set()
-ans1.update(do_sequences(buttons, [], 1))
-ans1.update(do_sequences(buttons, [], 2))
-ans1.update(do_sequences(buttons, [], 3))
-print(sum(ans1))
+print(sum(part1))
+print(sum(part2))
