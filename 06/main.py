@@ -88,4 +88,57 @@ for y in range(size):
         grid[(x,y)] = this_id
 
 mid = size // 2
+
+# Part 1
 print(grid[(mid, mid)])
+
+# Part 2
+if size == 3:
+    # Sample
+    desired = {
+        1: (11, 20),
+        2: (10, 22),
+        3: (12, 20),
+    }
+    target = 7
+else:
+    # Real
+    desired = {
+        1: (47, 30),
+        2: (29, 59),
+        3: (56, 35),
+    }
+    target = 2026
+
+coords = { v: k for k, v in grid.items() }
+
+desired_dx = desired[2][0] - desired[1][0]
+desired_dy = desired[2][1] - desired[1][1]
+
+actual_dx = coords[2][0] - coords[1][0]
+actual_dy = coords[2][1] - coords[1][1]
+
+# Make sure 2 points is enough
+assert abs(desired_dx) != abs(desired_dy)
+
+while (desired_dx != actual_dx) or (desired_dy != actual_dy):
+    if abs(desired_dx) != abs(actual_dx):
+        # Swap x and y
+        assert abs(desired_dy) == abs(actual_dx)
+        new_coords = { k: (v[1], v[0]) for k, v in coords.items() }
+    elif desired_dx == -actual_dx:
+        # Flip x
+        new_coords = { k: (-v[0], v[1]) for k, v in coords.items() }
+    elif desired_dy == -actual_dy:
+        # Flip y
+        new_coords = { k: (v[0], -v[1]) for k, v in coords.items() }
+    coords = new_coords
+
+    actual_dx = coords[2][0] - coords[1][0]
+    actual_dy = coords[2][1] - coords[1][1]
+
+# Translate
+dx = coords[1][0] - desired[1][0]
+dy = coords[1][1] - desired[1][1]
+
+print(f"{coords[target][0] - dx},{coords[target][1] - dy}")
