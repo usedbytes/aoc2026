@@ -40,3 +40,5 @@ def get_password(start, length):
     return "".join(get_letter(i) for i in range(start, start + length)) 
 
 print(get_password(password_start, password_length))
+
+print(get_password(password_start + 100000000000000, password_length))
