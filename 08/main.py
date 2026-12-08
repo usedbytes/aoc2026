@@ -33,6 +33,7 @@ def get_letter(idx):
 
     out_offset = idx - out_start
     in_offset = in_start + in_len - out_offset
+
     return get_letter(in_offset)
 
 def get_password(start, length):
