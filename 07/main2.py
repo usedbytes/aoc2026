@@ -1,6 +1,7 @@
 import sys
 
 from collections import defaultdict
+from itertools import combinations
 
 # Key is:
 # (0, coord) for "at"
@@ -70,7 +71,7 @@ while True:
     flatten = None
     for k, v in names.items():
         if len(v) > 1:
-            print(f"Flatten: {k}, {v}")
+            #print(f"Flatten: {k}, {v}")
             flatten = v
             break
 
@@ -85,12 +86,12 @@ while True:
     else:
         break
 
-print("After flatten")
-for k, v in names.items():
-    print(f"{k}: {v}")
+#print("After flatten")
+#for k, v in names.items():
+#    print(f"{k}: {v}")
 
-print("Replacements")
-print(replacements)
+#print("Replacements")
+#print(replacements)
 
 known_locations = {}
 
@@ -105,10 +106,19 @@ for insn, name in names.items():
         known_locations[name] = insn[1]
     elif op == 1:
         # (1, start, delta) for "from"
-        start = insn[1]
-        delta = insn[2]
-        relationships[start].add(("delta", (name,), delta))
-        # Note: don't add the reverse, names already includes it
+
+        # Store a canonicalized version for "from"
+        # Then we can look for pairs:
+        #   (A delta C), (B delta C) --> create (A delta B)
+        ref = insn[1]
+        dx, dy = insn[2]
+        ends = tuple(sorted((ref, name)))
+        if ends[0] != ref:
+            dx, dy = -dx, -dy
+
+        relationships[ref].add(("delta", ends, (dx, dy)))
+        # Note: don't add the reverse, names already includes it; and
+        # should produce the same relationship
     elif op == 2:
         # (2, start, end) for "between"
         # Note: start, end are sorted
@@ -126,18 +136,20 @@ def evaluate_relationships(location):
     resolved = []
     for r in rels:
         if r[0] == "delta":
-            end = r[1][0]
-            if end in known_locations:
-                continue
-
-            start = known_locations.get(location)
-            if start is None:
-                continue
-
-            x = start[0] + r[2][0]
-            y = start[1] + r[2][1]
-            known_locations[end] = (x, y)
-            resolved.append(end)
+            a, b = r[1]
+            dx, dy = r[2]
+            if a in known_locations and b not in known_locations:
+                # Calculate b = a + delta
+                a = known_locations[a]
+                x, y = a[0] + dx, a[1] + dy
+                known_locations[b] = (x, y)
+                resolved.append(b)
+            elif b in known_locations and a not in known_locations:
+                # Calculate a = b - delta
+                b = known_locations[b]
+                x, y = b[0] - dx, b[1] - dy
+                known_locations[a] = (x, y)
+                resolved.append(a)
         elif r[0] == "between":
             ## Can be resolved once any two of its points are known
             a, b, c = r[1]
@@ -169,102 +181,272 @@ def evaluate_relationships(location):
                 resolved.append(c)
     return resolved
 
+# Part 1
+
 to_check = list(known_locations.keys())
 while "SHOVEL" not in known_locations:
     new_to_check = []
     for l in to_check:
         resolved = evaluate_relationships(l)
-        #print(f"{l} resolved {resolved}")
         new_to_check.extend(resolved)
-    #print(f"Next iter: {new_to_check}")
+
     if new_to_check == []:
         new_to_check = known_locations.keys()
+
     to_check = new_to_check
 
-r = relationships
-rp = replacements
-k = known_locations
 assert "SHOVEL" in known_locations
 shovel = known_locations["SHOVEL"]
 print(f"{shovel[0]},{shovel[1]}")
 
-to_check = list(known_locations.keys())
-while "X" not in known_locations and len(to_check) > 0:
-    new_to_check = []
-    for l in to_check:
-        resolved = evaluate_relationships(l)
-        #print(f"{l} resolved {resolved}")
-        new_to_check.extend(resolved)
-    #print(f"Next iter: {new_to_check}")
-    to_check = new_to_check
 
-if "X" in known_locations:
-    print(known_locations["X"])
-    assert False
+# Dragons
 
-# X is QG, KDFWQ, TBMM 
-# ~~PPN is not the key~~
+r = relationships
+rp = replacements
+k = known_locations
 
-for k, v in known_locations.items():
-    print(f"{k} is at {v[0]},{v[1]}")
+print(len(k))
 
-canonical = set()
-for k, rels in relationships.items():
-    for rel in rels:
-        if rel[0] == "delta":
-            start = k
-            end = rel[1][0]
-            delta = rel[2]
-            canonical.add(f"{end} is {delta[0]},{delta[1]} from {start}")
-        elif rel[0] == "between":
-            a, b, c = sorted(rel[1])
-            canonical.add(f"{b} is between {a} and {c}")
-for i in canonical:
-    print(i)
+def resolve_pass():
+    to_check = list(known_locations.keys())
+    while len(to_check) > 0:
+        new_to_check = []
+        for l in to_check:
+            resolved = evaluate_relationships(l)
+            print(f"{l} resolved {resolved}")
+            new_to_check.extend(resolved)
+        print(f"Next iter: {new_to_check}")
+        to_check = new_to_check
 
+def generate_new_rels():
+    while True:
+        found_some = False
 
-all_links = set()
-for k, rels in relationships.items():
-    for rel in rels:
-        if rel[0] == "between":
-            a, b, c = sorted(rel[1])
-            all_links.add((a, b))
-            all_links.add((b, c))
-        else:
-            start = k
-            end = rel[1][0]
-            a, b = sorted((start, end))
-            all_links.add((a, b))
+        # Look for delta pairs which help us make new entries
+        for name, rels in relationships.items():
+            deltas = list(filter(lambda r: r[0] == "delta", rels))
+            if len(deltas) > 1:
+                mapped = {}
+                for delta in deltas:
+                    start, end = delta[1]
+                    if start == name:
+                        mapped[end] = delta[2]
+                    else:
+                        mapped[start] = (-delta[2][0], -delta[2][1])
+        
+                pairs = combinations(mapped.keys(), 2)
+                for a, b in pairs:
+                    start, end = sorted((a, b))
+                    start_dx, start_dy = mapped[start]
+                    end_dx, end_dy = mapped[end]
+                    dx, dy = end_dx - start_dx, end_dy - start_dy
+        
+                    new_rel = ("delta", (start, end), (dx, dy))
+                    really_new = not (new_rel in relationships[start] or new_rel in relationships[end])
+                    if really_new:
+                        found_some = True
+                    #print(f"New rel: {new_rel}, {new_rel in r[start]}, {new_rel in r[end]}")
+        
+                    relationships[start].add(new_rel)
+                    relationships[end].add(new_rel)
 
-reachable_from_x = set()
+        # Next most complex relationship is two triplets connected
+        # by deltas
+        #
+        #    "middle", (A, B, C)
+        #    "middle", (D, E, F)
+        #    "delta",  (A, D)
+        #    "delta",  (C, F)
+        #
+        # This allows us to calculate ("delta", (B, E))
+        all_triples = set()
+        all_deltas = {}
+        for _, rels in relationships.items():
+            for r in rels:
+                if r[0] == "between":
+                    all_triples.add(r)
+                else:
+                    all_deltas[r[1]] = r
 
-def search_from_x(start):
-    if start in reachable_from_x:
-        return
-    reachable_from_x.add(start)
+        for a, b in combinations(all_triples, 2):
+            # Look for deltas between the endpoints of a and b
+            start_to_start = tuple(sorted((a[1][0], b[1][0])))
+            end_to_end = tuple(sorted((a[1][2], b[1][2])))
+            start_to_end = tuple(sorted((a[1][0], b[1][2])))
+            end_to_start = tuple(sorted((a[1][2], b[1][0])))
+            mid_to_mid = tuple(sorted((a[1][1], b[1][1])))
+        
+            if start_to_start in all_deltas and end_to_end in all_deltas:
+                print("Found quadrilateral", start_to_start, end_to_end)
+                d1 = all_deltas[start_to_start]
+                d2 = all_deltas[end_to_end]
+                dx, dy = ((d1[2][0] + d2[2][0]) // 2, (d1[2][1] + d2[2][1]) // 2)
 
-    rels = relationships[start]
-    for rel in rels:
-        for name in rel[1]:
-            search_from_x(name)
-search_from_x("X")
+                ends = mid_to_mid
+                new_rel = ("delta", ends, (dx, dy))
+                print(f"New rel: {new_rel}, {new_rel in relationships[ends[0]]}, {new_rel in relationships[ends[1]]}")
+                really_new = not (new_rel in relationships[ends[0]] or new_rel in relationships[ends[1]])
+                if really_new:
+                    found_some = True
+        
+                relationships[ends[0]].add(new_rel)
+                relationships[ends[1]].add(new_rel)
+            elif start_to_end in all_deltas and end_to_start in all_deltas:
+                print("Found quadrilateral", start_to_end, end_to_start)
+                d1 = all_deltas[start_to_end]
+                d2 = all_deltas[end_to_start]
+                dx, dy = ((d1[2][0] + d2[2][0]) // 2, (d1[2][1] + d2[2][1]) // 2)
 
-with open("out.dot", "w") as f:
-    f.write("digraph G {\n")
-    f.write("rankdir=LR;\n")
-    f.write("node [style=filled];\n")
+                ends = mid_to_mid
+                new_rel = ("delta", ends, (dx, dy))
+                print(f"New rel: {new_rel}, {new_rel in relationships[ends[0]]}, {new_rel in relationships[ends[1]]}")
+                really_new = not (new_rel in relationships[ends[0]] or new_rel in relationships[ends[1]])
+                if really_new:
+                    found_some = True
+        
+                relationships[ends[0]].add(new_rel)
+                relationships[ends[1]].add(new_rel)
+            elif start_to_start in all_deltas and mid_to_mid in all_deltas:
+                print("Found mid quadrilateral", start_to_start, mid_to_mid)
+                d1 = all_deltas[start_to_start]
+                d2 = all_deltas[mid_to_mid]
+                dx, dy = (d2[2][0] * 2) - d1[2][0], (d2[2][1] * 2) - d1[2][0]
+                ends = end_to_end
 
-    for label in known_locations:
-        if label not in reachable_from_x:
-            continue
-        f.write(f'{label} [fillcolor="lightgreen"];\n')
-    f.write(f'X [fillcolor="red"];\n')
+                new_rel = ("delta", ends, (dx, dy))
+                print(f"New rel: {new_rel}, {new_rel in relationships[ends[0]]}, {new_rel in relationships[ends[1]]}")
+                really_new = not (new_rel in relationships[ends[0]] or new_rel in relationships[ends[1]])
+                if really_new:
+                    found_some = True
+        
+                relationships[ends[0]].add(new_rel)
+                relationships[ends[1]].add(new_rel)
+            elif end_to_end in all_deltas and mid_to_mid in all_deltas:
+                print("Found mid quadrilateral", end_to_end, mid_to_mid)
+                d1 = all_deltas[end_to_end]
+                d2 = all_deltas[mid_to_mid]
+                dx, dy = (d2[2][0] * 2) - d1[2][0], (d2[2][1] * 2) - d1[2][0]
+                ends = start_to_start
 
-    for a, b in all_links:
-        if a not in reachable_from_x and b not in reachable_from_x:
-            continue
-        f.write(f"{a} -> {b};\n")
-    f.write("}\n")
+                new_rel = ("delta", ends, (dx, dy))
+                print(f"New rel: {new_rel}, {new_rel in relationships[ends[0]]}, {new_rel in relationships[ends[1]]}")
+                really_new = not (new_rel in relationships[ends[0]] or new_rel in relationships[ends[1]])
+                if really_new:
+                    found_some = True
+        
+                relationships[ends[0]].add(new_rel)
+                relationships[ends[1]].add(new_rel)
+            elif start_to_end in all_deltas and mid_to_mid in all_deltas:
+                print("Found cross quadrilateral", start_to_start, mid_to_mid)
+                d1 = all_deltas[start_to_end]
+                d2 = all_deltas[mid_to_mid]
+                dx, dy = (d2[2][0] * 2) - d1[2][0], (d2[2][1] * 2) - d1[2][0]
+                ends = end_to_start
+
+                new_rel = ("delta", ends, (dx, dy))
+                print(f"New rel: {new_rel}, {new_rel in relationships[ends[0]]}, {new_rel in relationships[ends[1]]}")
+                really_new = not (new_rel in relationships[ends[0]] or new_rel in relationships[ends[1]])
+                if really_new:
+                    found_some = True
+        
+                relationships[ends[0]].add(new_rel)
+                relationships[ends[1]].add(new_rel)
+            elif end_to_start in all_deltas and mid_to_mid in all_deltas:
+                print("Found cross quadrilateral", start_to_start, mid_to_mid)
+                d1 = all_deltas[end_to_start]
+                d2 = all_deltas[mid_to_mid]
+                dx, dy = (d2[2][0] * 2) - d1[2][0], (d2[2][1] * 2) - d1[2][0]
+                ends = end_to_start
+
+                new_rel = ("delta", ends, (dx, dy))
+                print(f"New rel: {new_rel}, {new_rel in relationships[ends[0]]}, {new_rel in relationships[ends[1]]}")
+                really_new = not (new_rel in relationships[ends[0]] or new_rel in relationships[ends[1]])
+                if really_new:
+                    found_some = True
+        
+                relationships[ends[0]].add(new_rel)
+                relationships[ends[1]].add(new_rel)
+        if not found_some:
+            break
+
+generate_new_rels()
+resolve_pass()
+print(len(k))
+
+#to_check = list(known_locations.keys())
+#while "X" not in known_locations and len(to_check) > 0:
+#    new_to_check = []
+#    for l in to_check:
+#        resolved = evaluate_relationships(l)
+#        #print(f"{l} resolved {resolved}")
+#        new_to_check.extend(resolved)
+#    #print(f"Next iter: {new_to_check}")
+#    to_check = new_to_check
+
+print(len(k))
+
+def regenerate_input():
+    for k, v in known_locations.items():
+        print(f"{k} is at {v[0]},{v[1]}")
+    
+    canonical = set()
+    for k, rels in relationships.items():
+        for rel in rels:
+            if rel[0] == "delta":
+                start = k
+                end = rel[1][0]
+                delta = rel[2]
+                canonical.add(f"{end} is {delta[0]},{delta[1]} from {start}")
+            elif rel[0] == "between":
+                a, b, c = sorted(rel[1])
+                canonical.add(f"{b} is between {a} and {c}")
+    for i in canonical:
+        print(i)
+
+def write_graph(filename):
+    all_links = set()
+    for k, rels in relationships.items():
+        for rel in rels:
+            if rel[0] == "between":
+                a, b, c = sorted(rel[1])
+                all_links.add((a, b, False))
+                all_links.add((b, c, False))
+            else:
+                a, b = rel[1]
+                all_links.add((a, b, True))
+    
+    reachable_from_x = set()
+    
+    def search_from_x(start):
+        if start in reachable_from_x:
+            return
+        reachable_from_x.add(start)
+    
+        rels = relationships[start]
+        for rel in rels:
+            for name in rel[1]:
+                search_from_x(name)
+    search_from_x("WVB")
+    
+    with open(filename, "w") as f:
+        f.write("digraph G {\n")
+        f.write("rankdir=LR;\n")
+        f.write("node [style=filled];\n")
+    
+        for label in known_locations:
+            if label not in reachable_from_x:
+                continue
+            f.write(f'{label} [fillcolor="lightgreen"];\n')
+        f.write(f'X [fillcolor="red"];\n')
+    
+        for a, b, fixed in all_links:
+            if a not in reachable_from_x and b not in reachable_from_x:
+                continue
+            f.write(f"{a} -> {b}{' [style=dashed]' if not fixed else ''};\n")
+        f.write("}\n")
+
+write_graph("out.dot")
 
 #MKHDFQ + STK // 2 = QQM
 #MKHDFQ + X // 2 = PH
